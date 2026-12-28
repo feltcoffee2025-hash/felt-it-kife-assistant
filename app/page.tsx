@@ -1,27 +1,42 @@
-import { CalendarDays, CheckSquare, Clock3, FileText, LayoutDashboard, ListTodo, Mic2, Plus, Settings2, Users } from 'lucide-react';
-
-const nav = [
-  { label: 'ภาพรวมวันนี้', icon: LayoutDashboard, active: true },
-  { label: 'ปฏิทิน', icon: CalendarDays },
-  { label: 'การประชุม', icon: Users },
-  { label: 'งานของฉัน', icon: CheckSquare },
-  { label: 'บันทึก', icon: FileText },
-  { label: 'สถิติ', icon: Clock3 },
-  { label: 'ตั้งค่า', icon: Settings2 },
-];
-
-export default function Home() {
-  return <main className="shell">
-    <header className="topbar"><div className="brand"><div className="brandmark">F</div><div>FELT-iT <span className="muted" style={{fontWeight:400}}>LIFE ASSISTANT</span></div></div><button className="quickbtn"><Plus size={16} style={{verticalAlign:'middle',marginRight:6}}/> เพิ่มรายการ</button></header>
-    <div className="layout">
-      <aside className="sidebar">{nav.map(({label,icon:Icon,active})=><div className={`navitem ${active?'active':''}`} key={label}><Icon size={17}/>{label}</div>)}</aside>
-      <section className="main">
-        <div className="welcome"><div><div className="muted" style={{fontSize:13}}>วันของคุณเริ่มต้นที่นี่</div><h1>สวัสดีครับ 👋</h1><div className="muted">จัดการทุกเรื่องสำคัญของคุณได้ในหน้าเดียว</div></div><div className="datepill">FELT-iT • LIFE WORKSPACE</div></div>
-        <div className="stats"><div className="stat"><div className="statlabel">นัดหมายวันนี้</div><div className="statvalue">0 <span className="muted" style={{fontSize:14,fontWeight:400}}>รายการ</span></div></div><div className="stat"><div className="statlabel">งานที่ต้องทำ</div><div className="statvalue">0 <span className="muted" style={{fontSize:14,fontWeight:400}}>รายการ</span></div></div><div className="stat"><div className="statlabel">การประชุม</div><div className="statvalue">0 <span className="muted" style={{fontSize:14,fontWeight:400}}>รายการ</span></div></div></div>
-        <div className="columns"><div><section className="panel"><div className="sectionhead"><h2>ตารางเวลาวันนี้</h2><CalendarDays size={18} color="#f47738"/></div><div className="empty">ยังไม่มีนัดหมายในวันนี้<br/>เพิ่มนัดหมายเพื่อเริ่มวางแผนวันของคุณ</div></section><section className="panel"><div className="sectionhead"><h2>งานที่ต้องทำ</h2><ListTodo size={18} color="#f47738"/></div><div className="empty">ยังไม่มีงานที่ต้องทำ</div></section></div>
-        <div><section className="panel"><div className="sectionhead"><h2>บันทึกด่วน</h2><FileText size={18} color="#f47738"/></div><div className="empty">พื้นที่สำหรับไอเดียและบันทึกสำคัญของคุณ</div><button className="quickbtn" style={{width:'100%'}}><Plus size={15} style={{verticalAlign:'middle',marginRight:5}}/> สร้างบันทึก</button></section><section className="panel"><div className="sectionhead"><h2>ผู้ช่วยประชุม</h2><Mic2 size={18} color="#f47738"/></div><p className="muted" style={{fontSize:13,lineHeight:1.7}}>พื้นที่เตรียมพร้อมสำหรับบันทึกการประชุม สรุปประเด็น และติดตามงานที่ได้รับมอบหมาย</p><span className="tag">กำลังเตรียมระบบ</span></section></div></div>
-        <div className="footer">FELT-iT LIFE ASSISTANT · Your day, organized.</div>
-      </section>
-    </div>
-  </main>;
+"use client";
+import {useEffect,useMemo,useState} from "react";
+import {createClient} from "@/lib/supabase/client";
+import {CalendarDays,CheckCircle2,Circle,FileText,LayoutDashboard,ListTodo,LogIn,LogOut,Moon,Plus,Search,Settings2,Sun,Users,X,Clock3} from "lucide-react";
+type Row={id:string;title:string;starts_at?:string;due_at?:string|null;completed?:boolean;content?:string;details?:string;agenda?:string;status?:string};
+type Tab="today"|"calendar"|"meetings"|"tasks"|"notes"|"analytics"|"settings";
+const nav:{id:Tab;label:string;icon:any}[]=[{id:"today",label:"ภาพรวมวันนี้",icon:LayoutDashboard},{id:"calendar",label:"ปฏิทิน",icon:CalendarDays},{id:"meetings",label:"การประชุม",icon:Users},{id:"tasks",label:"งานของฉัน",icon:ListTodo},{id:"notes",label:"บันทึก",icon:FileText},{id:"analytics",label:"สถิติ",icon:Clock3},{id:"settings",label:"ตั้งค่า",icon:Settings2}];
+const sb=createClient();
+const today=()=>new Date().toDateString();
+const fmt=(v?:string)=>v?new Date(v).toLocaleString("th-TH",{dateStyle:"medium",timeStyle:"short"}):"";
+export default function Home(){
+ const [user,setUser]=useState<any>(null),[ready,setReady]=useState(false),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[signup,setSignup]=useState(false),[tab,setTab]=useState<Tab>("today"),[dark,setDark]=useState(false);
+ const [appointments,A]=useState<Row[]>([]),[meetings,M]=useState<Row[]>([]),[tasks,T]=useState<Row[]>([]),[notes,N]=useState<Row[]>([]);
+ const [modal,setModal]=useState<"appointments"|"meetings"|"tasks"|"notes"|null>(null),[title,S]=useState(""),[details,D]=useState(""),[when,W]=useState(""),[search,Q]=useState(""),[error,E]=useState(""),[loading,L]=useState(false);
+ useEffect(()=>{sb.auth.getUser().then(({data})=>{setUser(data.user);setReady(true)});const {data:{subscription}}=sb.auth.onAuthStateChange((_e,s)=>setUser(s?.user??null));return()=>subscription.unsubscribe()},[]);
+ async function refresh(){if(!user)return;L(true);const [a,m,t,n]=await Promise.all([sb.from("appointments").select("*").order("starts_at"),sb.from("meetings").select("*").order("starts_at"),sb.from("tasks").select("*").order("created_at",{ascending:false}),sb.from("notes").select("*").order("updated_at",{ascending:false})]);const er=a.error||m.error||t.error||n.error;if(er)E(er.message);A(a.data||[]);M(m.data||[]);T(t.data||[]);N(n.data||[]);L(false)}
+ useEffect(()=>{if(user)refresh()},[user]);
+ async function auth(){E("");const r=signup?await sb.auth.signUp({email,password}):await sb.auth.signInWithPassword({email,password});if(r.error)E(r.error.message);else if(signup&&!r.data.session)E("สมัครแล้ว กรุณายืนยันอีเมลก่อนเข้าสู่ระบบ");else setUser(r.data.user)}
+ async function save(){if(!user||!title.trim()||!modal)return;const p:any={user_id:user.id,title:title.trim()};if(modal==="appointments"||modal==="meetings")p.starts_at=when?new Date(when).toISOString():new Date().toISOString();if(modal==="appointments")p.description=details;if(modal==="meetings")p.agenda=details;if(modal==="tasks"){p.details=details;p.due_at=when?new Date(when).toISOString():null}if(modal==="notes")p.content=details;const {error}=await sb.from(modal).insert(p);if(error)E(error.message);else{setModal(null);S("");D("");W("");refresh()}}
+ async function del(table:string,id:string){const {error}=await sb.from(table).delete().eq("id",id);if(error)E(error.message);else refresh()}
+ async function done(x:Row){const {error}=await sb.from("tasks").update({completed:!x.completed}).eq("id",x.id);if(error)E(error.message);else refresh()}
+ const due=useMemo(()=>tasks.filter(x=>x.title.toLowerCase().includes(search.toLowerCase())),[tasks,search]);
+ const notesFound=useMemo(()=>notes.filter(x=>(x.title+x.content).toLowerCase().includes(search.toLowerCase())),[notes,search]);
+ if(!ready)return <main className="auth-wrap">กำลังเตรียมระบบ...</main>;
+ if(!user)return <main className="auth-wrap"><div className="auth-card"><div className="brandmark">F</div><small className="orange">FELT-iT TECHNOLOGY</small><h1>LIFE ASSISTANT</h1><p className="muted">พื้นที่จัดการชีวิต งาน และการประชุม</p><div className="auth-tabs"><button className={!signup?"selected":""} onClick={()=>setSignup(false)}>เข้าสู่ระบบ</button><button className={signup?"selected":""} onClick={()=>setSignup(true)}>สมัครสมาชิก</button></div><input type="email" placeholder="อีเมล" value={email} onChange={e=>setEmail(e.target.value)}/><input type="password" placeholder="รหัสผ่าน" value={password} onChange={e=>setPassword(e.target.value)}/><button className="primary full" onClick={auth}><LogIn size={17}/>{signup?"สร้างบัญชี":"เข้าสู่ระบบ"}</button>{error&&<p className="error">{error}</p>}<small className="muted">ข้อมูลแยกตามบัญชีผู้ใช้และป้องกันด้วย RLS</small></div></main>;
+ const aToday=appointments.filter(x=>x.starts_at&&new Date(x.starts_at).toDateString()===today()),mToday=meetings.filter(x=>x.starts_at&&new Date(x.starts_at).toDateString()===today()),open=tasks.filter(x=>!x.completed);
+ const list=(items:Row[],table:string,dateField?:"starts_at"|"due_at")=>items.map(x=><div className="listrow" key={x.id}>{dateField&&<b>{fmt(x[dateField])}</b>}<span>{x.title}<small>{x.details||x.agenda||x.content||""}</small></span>{table==="tasks"&&<button className="iconbtn" onClick={()=>done(x)}>{x.completed?<CheckCircle2/>:<Circle/>}</button>}<button className="deletebtn" onClick={()=>del(table,x.id)}>ลบ</button></div>);
+ const add=()=>setModal(tab==="meetings"?"meetings":tab==="tasks"?"tasks":tab==="notes"?"notes":"appointments");
+ return <main className={dark?"shell dark":"shell"}><header className="topbar"><div className="brand"><div className="brandmark">F</div><b>FELT-iT <small className="muted">LIFE ASSISTANT</small></b></div><div className="top-actions"><button className="iconbtn" onClick={()=>setDark(!dark)}>{dark?<Sun/>:<Moon/>}</button><span className="muted user-email">{user.email}</span><button className="iconbtn" onClick={()=>sb.auth.signOut()}><LogOut/></button></div></header>
+ <div className="layout"><aside className="sidebar">{nav.map(({id,label,icon:Icon})=><button key={id} className={tab===id?"navitem active":"navitem"} onClick={()=>setTab(id)}><Icon size={18}/>{label}</button>)}</aside><section className="main"><div className="welcome"><div><small className="muted">{new Date().toLocaleDateString("th-TH",{dateStyle:"full"})}</small><h1>{tab==="today"?"สวัสดีครับ 👋":nav.find(x=>x.id===tab)?.label}</h1><p className="muted">จัดการทุกเรื่องสำคัญของคุณได้ในหน้าเดียว</p></div><button className="primary" onClick={add}><Plus size={17}/> เพิ่มรายการ</button></div>
+ {error&&<div className="notice">{error}<button onClick={()=>E("")}><X/></button></div>}
+ {tab==="today"&&<><div className="stats"><div className="stat"><small>นัดหมายวันนี้</small><strong>{aToday.length}</strong></div><div className="stat"><small>งานที่ยังไม่เสร็จ</small><strong>{open.length}</strong></div><div className="stat"><small>ประชุมวันนี้</small><strong>{mToday.length}</strong></div></div><div className="columns"><div><section className="panel"><h2>ตารางเวลาวันนี้</h2>{list([...aToday,...mToday].sort((a,b)=>(a.starts_at||"").localeCompare(b.starts_at||"")),"appointments","starts_at")}{!aToday.length&&!mToday.length&&<div className="empty">วันนี้ยังไม่มีนัดหมาย</div>}</section><section className="panel"><h2>งานที่ต้องทำ</h2>{list(open.slice(0,6),"tasks","due_at")}{!open.length&&<div className="empty">ไม่มีงานค้าง เยี่ยมมากครับ!</div>}</section></div><section className="panel"><h2>บันทึกล่าสุด</h2>{notes.slice(0,5).map(x=><article className="note-card" key={x.id}><b>{x.title}</b><p>{x.content}</p></article>)}{!notes.length&&<div className="empty">พื้นที่สำหรับไอเดียของคุณ</div>}</section></div></>}
+ {tab==="calendar"&&<section className="panel"><h2>นัดหมายทั้งหมด</h2>{list(appointments,"appointments","starts_at")}{!appointments.length&&<div className="empty">ยังไม่มีนัดหมาย</div>}</section>}
+ {tab==="meetings"&&<section className="panel"><h2>การประชุม</h2>{list(meetings,"meetings","starts_at")}{!meetings.length&&<div className="empty">ยังไม่มีการประชุม</div>}</section>}
+ {tab==="tasks"&&<section className="panel"><h2>งานทั้งหมด</h2><div className="searchbox"><Search size={16}/><input placeholder="ค้นหางาน..." value={search} onChange={e=>Q(e.target.value)}/></div>{list(due,"tasks","due_at")}</section>}
+ {tab==="notes"&&<section className="panel"><h2>บันทึกของฉัน</h2><div className="searchbox"><Search size={16}/><input placeholder="ค้นหาบันทึก..." value={search} onChange={e=>Q(e.target.value)}/></div><div className="notes-grid">{notesFound.map(x=><article className="note-card" key={x.id}><b>{x.title}</b><p>{x.content}</p><button className="deletebtn" onClick={()=>del("notes",x.id)}>ลบ</button></article>)}</div></section>}
+ {tab==="analytics"&&<div className="stats"><div className="stat"><small>นัดหมายทั้งหมด</small><strong>{appointments.length}</strong></div><div className="stat"><small>งานเสร็จแล้ว</small><strong>{tasks.filter(x=>x.completed).length}</strong></div><div className="stat"><small>บันทึกทั้งหมด</small><strong>{notes.length}</strong></div></div>}
+ {tab==="settings"&&<section className="panel"><h2>ตั้งค่าบัญชี</h2><p>{user.email}</p><p className="muted">ข้อมูลส่วนตัวถูกแยกตามบัญชีด้วย Row Level Security</p><button className="secondary" onClick={()=>setDark(!dark)}>สลับธีม</button><button className="secondary" onClick={()=>sb.auth.signOut()}>ออกจากระบบ</button></section>}
+ <footer className="footer">FELT-iT LIFE ASSISTANT · Your day, organized.</footer></section></div>
+ {modal&&<div className="modal-backdrop"><div className="modal"><div className="sectionhead"><h2>{({appointments:"เพิ่มนัดหมาย",meetings:"สร้างการประชุม",tasks:"เพิ่มงาน",notes:"สร้างบันทึก"} as any)[modal]}</h2><button className="iconbtn" onClick={()=>setModal(null)}><X/></button></div><label>หัวข้อ</label><input value={title} onChange={e=>S(e.target.value)} placeholder="ระบุชื่อรายการ"/>{modal!=="notes"&&<><label>{modal==="tasks"?"กำหนดส่ง":"วันและเวลา"}</label><input type="datetime-local" value={when} onChange={e=>W(e.target.value)}/></>}<label>รายละเอียด</label><textarea rows={4} value={details} onChange={e=>D(e.target.value)} placeholder="รายละเอียดเพิ่มเติม..."/><button className="primary full" onClick={save}>บันทึก</button></div></div>}
+ {loading&&<div className="loading">กำลังโหลดข้อมูล...</div>}</main>;
 }
